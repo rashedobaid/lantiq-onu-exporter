@@ -145,6 +145,8 @@ def parse_cpu(text):
     if not m:
         return None
     ticks = [int(t) for t in m.group(1).split()]
+    if len(ticks) < 4:  # truncated line, e.g. output cut off by an SSH timeout
+        return None
     idle = ticks[3] + (ticks[4] if len(ticks) > 4 else 0)
     return idle, sum(ticks)
 
@@ -152,4 +154,8 @@ def parse_cpu(text):
 def cpu_usage(previous, current):
     if not previous or not current or current[1] <= previous[1]:
         return None
-    return 1 - (current[0] - previous[0]) / (current[1] - previous[1])
+    idle_delta = current[0] - previous[0]
+    total_delta = current[1] - previous[1]
+    if not 0 <= idle_delta <= total_delta:  # counters reset or wrapped between polls
+        return None
+    return 1 - idle_delta / total_delta
