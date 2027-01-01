@@ -84,6 +84,24 @@ def test_cpu_usage_between_polls():
     assert cpu_usage(second, first) is None
 
 
+def test_truncated_cpu_line_is_ignored():
+    # Output cut off mid-line (e.g. SSH timeout) must not fail the whole poll.
+    assert parse_cpu("cpu  100 0") is None
+    assert parse_cpu("cpu  100 0 100") is None
+    reading = parse("errorcode=0 curr_state=5\n@@sys\n100.0 90.0\n0.1 0.2 0.3 1/10 1\ncpu  100 0\n")
+    assert reading.values["gpon_ploam_state"] == 5
+    assert reading.cpu is None
+
+
+def test_cpu_usage_rejects_reset_or_wrapped_counters():
+    # Idle moving backwards (or by more than the total) would otherwise
+    # publish a ratio far outside the documented 0-1 range.
+    assert cpu_usage((900, 1000), (100, 1100)) is None
+    assert cpu_usage((0, 1000), (500, 1100)) is None
+    assert cpu_usage((800, 1000), (900, 1100)) == pytest.approx(0.0)
+    assert cpu_usage((800, 1000), (800, 1100)) == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     "output, expected",
     [
